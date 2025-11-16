@@ -1,0 +1,274 @@
+@startuml
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageStyle rectangle
+
+skinparam class {
+    BackgroundColor White
+    BorderColor Black
+    ArrowColor Black
+}
+
+title Sistema de Gestión - Arquitectura de Clases (Corregida y Alineada con ADRs)
+
+' ==============================================================
+' PAQUETE: CLIENTES
+' ==============================================================
+package "Módulo de Clientes" {
+    class Cliente {
+        + id : int
+        + nombre : String
+        + direccion : String
+    }
+}
+
+' ==============================================================
+' PAQUETE: PEDIDOS (Chain of Responsibility - ADR-0002)
+' ==============================================================
+package "Módulo de Pedidos" {
+    
+    ' El 'Gestor' que inicia la cadena
+    class GestorPedidos {
+        - manejadorInicial : IManejadorPedido
+        + procesarPedido(pedido : Pedido)
+    }
+
+    ' La Interfaz (Handler) de la cadena
+    interface IManejadorPedido {
+        + setSiguiente(manejador : IManejadorPedido)
+        + procesar(pedido : Pedido)
+    }
+
+    ' Los manejadores concretos (las 3 fases)
+    class ManejadorPreprocesado implements IManejadorPedido {
+        - siguiente : IManejadorPedido
+        + setSiguiente(manejador : IManejadorPedido)
+        + procesar(pedido : Pedido)
+    }
+    class ManejadorAutorizacion implements IManejadorPedido {
+        - siguiente : IManejadorPedido
+        + setSiguiente(manejador : IManejadorPedido)
+        + procesar(pedido : Pedido)
+    }
+    class ManejadorAceptacion implements IManejadorPedido {
+        - siguiente : IManejadorPedido
+        + setSiguiente(manejador : IManejadorPedido)
+        + procesar(pedido : Pedido)
+    }
+
+    ' La clase de dominio (puedes mover la que ya tenías aquí)
+    class Pedido {
+        + id : int
+        + total : float
+        + estadoPago : String
+        + idCliente : int
+        + estadoActual : String ' Estado del flujo CoR
+    }
+
+    ' Relaciones del patrón
+    GestorPedidos --> IManejadorPedido : "inicia"
+    IManejadorPedido o-- IManejadorPedido : "siguiente"
+    
+    IManejadorPedido <|.. ManejadorPreprocesado
+    IManejadorPedido <|.. ManejadorAutorizacion
+    IManejadorPedido <|.. ManejadorAceptacion
+    
+    IManejadorPedido ..> Pedido : "procesa"
+}
+
+
+' ==============================================================
+' PAQUETE: INCIDENCIAS (Observer - ADR-0003)
+' ==============================================================
+package "Módulo de Incidencias" {
+    interface IObservable {
+        + addObserver(o : IObserver)
+        + removeObserver(o : IObserver)
+        + notifyObservers(incidencia : Incidencia)
+    }
+    interface IObserver {
+        + update(incidencia : Incidencia)
+    }
+    class GestorIncidencias implements IObservable {
+        - observers : List<IObserver>
+        + registrarIncidencia(i : Incidencia)
+        + addObserver(o : IObserver)
+        + removeObserver(o : IObserver)
+        + notifyObservers(i : Incidencia)
+    }
+    class ModuloReparto implements IObserver {
+        + update(incidencia : Incidencia)
+    }
+    class ModuloRutas implements IObserver {
+        + update(incidencia : Incidencia)
+    }
+    class ModuloPedidos implements IObserver {
+        + update(incidencia : Incidencia)
+    }
+    class Incidencia {
+        + id : int
+        + tipo : String
+        + descripcion : String
+        + fecha : Date
+        + estado : String
+    }
+
+    GestorIncidencias --> Incidencia
+    GestorIncidencias --> IObserver : notifica >
+    IObserver <|.. ModuloReparto
+    IObserver <|.. ModuloRutas
+    IObserver <|.. ModuloPedidos
+}
+
+' ==============================================================
+' PAQUETE: PAGOS (Stripe directo - ADR-0004)
+' ==============================================================
+package "Módulo de Pagos (Stripe)" {
+    class ServicioPagos {
+        - apiStripe : StripeAPI
+        + crearTransaccion(pedido : Pedidos.Pedido, metodo : String) : Transaccion
+        + verificarPago(transaccion : Transaccion)
+        + notificarPedido(pedido : Pedidos.Pedido)
+    }
+    class StripeAPI {
+        + crearCargo(datosPago : DatosPago) : RespuestaStripe
+        + consultarTransaccion(id : String) : RespuestaStripe
+    }
+    class Transaccion {
+        + id : String
+        + estado : String
+        + monto : float
+        + fecha : Date
+    }
+    class DatosPago {
+        + token : String
+        + monto : float
+        + moneda : String
+    }
+
+    ServicioPagos --> StripeAPI : usa >
+    ServicioPagos ..> Pedidos.Pedido : notifica >
+    ServicioPagos --> Transaccion
+    ServicioPagos --> DatosPago
+}
+
+' ==============================================================
+' PAQUETE: RUTAS Y REPARTOS (Strategy - ADR-0005)
+' ==============================================================
+package "Módulo de Rutas y Repartos" {
+    
+    ' El Contexto que usa la Estrategia
+    class GestorRutas {
+        - estrategia : IAlgoritmoOptimizacion
+        
+        + setEstrategia(e : IAlgoritmoOptimizacion)
+        + generarRutaOptima(ruta : Ruta) : RutaOptima
+    }
+
+    ' La Interfaz de la Estrategia
+    interface IAlgoritmoOptimizacion {
+        + calcularRuta(ruta : Ruta) : RutaOptima
+    }
+
+    ' Estrategias Concretas
+    class AlgoritmoRapido implements IAlgoritmoOptimizacion {
+        + calcularRuta(ruta : Ruta) : RutaOptima
+    }
+    class AlgoritmoCarga implements IAlgoritmoOptimizacion {
+        + calcularRuta(ruta : Ruta) : RutaOptima
+    }
+    
+    ' Clases de Dominio
+    class Ruta {
+        + id : int
+        + tipo : String
+        + distancia : float
+        + capacidadCamion : float
+    }
+    class RutaOptima {
+        + id : int
+        + tiempoEstimado : float
+        + eficiencia : float
+    }
+
+    GestorRutas o-- IAlgoritmoOptimizacion : usa >
+    IAlgoritmoOptimizacion <|.. AlgoritmoRapido
+    IAlgoritmoOptimizacion <|.. AlgoritmoCarga
+    GestorRutas ..> Ruta : lee >
+    IAlgoritmoOptimizacion ..> RutaOptima : crea >
+}
+
+' ==============================================================
+' PAQUETE: BASE DE DATOS (PostgreSQL - ADR-0006)
+' ==============================================================
+package "Persistencia (PostgreSQL)" {
+    class ConexionPostgreSQL {
+        + conectar()
+        + ejecutarConsulta(sql : String)
+        + cerrar()
+    }
+    class RepositorioClientes {
+        - conexion : ConexionPostgreSQL
+        + obtenerCliente(id : int) : Clientes.Cliente
+        + guardarCliente(c : Clientes.Cliente)
+    }
+    class RepositorioPedidos {
+        - conexion : ConexionPostgreSQL
+        + obtenerPedido(id : int) : Pedidos.Pedido
+        + guardarPedido(p : Pedidos.Pedido)
+    }
+    class RepositorioRutas {
+        - conexion : ConexionPostgreSQL
+        + obtenerRuta(id : int) : Ruta
+        + guardarRuta(r : Ruta)
+    }
+
+    RepositorioClientes --> ConexionPostgreSQL
+    RepositorioPedidos --> ConexionPostgreSQL
+    RepositorioRutas --> ConexionPostgreSQL
+    RepositorioClientes ..> Clientes.Cliente
+    RepositorioPedidos ..> Pedidos.Pedido
+    RepositorioRutas ..> Ruta
+}
+
+' ==============================================================
+' RELACIONES ENTRE MÓDULOS 
+' ==============================================================
+ServicioPagos ..> GestorRutas : notifica entrega >
+GestorRutas ..> GestorIncidencias : reporta incidencias >
+GestorIncidencias ..> ServicioPagos : puede reportar incidencia >
+
+' ==============================================================
+' NOTAS 
+' ==============================================================
+note top of GestorRutas
+    **Patrón Strategy (ADR-0005)**
+    Se selecciona dinámicamente el algoritmo
+    (IAlgoritmoOptimizacion) en tiempo de ejecución.
+end note
+
+note top of GestorIncidencias
+    **Patrón Observer (ADR-0003)**
+    Gestor notifica a observadores
+    sobre nuevas incidencias.
+end note
+
+note top of ServicioPagos
+    **Integración Directa (ADR-0004)**
+    Se integra directamente con Stripe API,
+    minimizando la complejidad.
+end note
+
+note top of ConexionPostgreSQL
+    **SGBD PostgreSQL (ADR-0006)**
+    Base de datos relacional para
+    garantizar consistencia (ACID).
+end note
+
+note top of GestorPedidos
+    **Chain of Responsibility (ADR-0002)**
+    El pedido pasa por 3 fases (manejadores)
+    de forma secuencial y obligatoria.
+end note
+@enduml
